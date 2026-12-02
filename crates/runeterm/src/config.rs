@@ -120,7 +120,7 @@ impl Default for Config {
                 cursor_style: CursorStyle::Bar,
             },
             accent: Rgb(0x8a, 0xb4, 0xf8),
-            unfocused_opacity: 0.88,
+            unfocused_opacity: 1.0,
             unfocused_fill: None,
             copy_on_select: false,
             confirm_close: true,

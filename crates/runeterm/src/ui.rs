@@ -158,13 +158,23 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
     let floating = tab.is_floating(id);
     let only = tab.root.leaves().len() == 1;
 
-    let mut title = row().gap(9.0).items_center().grow(1.0).min_w(0.0)
+    // The focused split's logo and name sit on a pill of the accent, lightened so near-black
+    // text reads on it in both modes (with more than one split to tell apart).
+    let alone = tab.root.leaves().len() + tab.floating.len() <= 1;
+    let name = row().gap(7.0).items_center()
         .child(logo(program, 20.0, attention))
-        .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else { look::text() }).single_line())
+        .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else if focused && !alone { look::on_accent() } else { look::text() }).single_line());
+    let name = if focused && !alone {
+        let fill = mix(look::accent(), Color::WHITE, if look::light() { 0.55 } else { 0.25 });
+        name.key(format!("pill-{id}")).h(28.0).pl(4.0).pr(12.0).radius(14.0).fill(fill)
+            .transition(Transition::scale(0.9).combined(Transition::opacity()))
+    } else {
+        name.gap(9.0)
+    };
+    let title = row().gap(9.0).items_center().grow(1.0).min_w(0.0)
+        .child(name)
         .child(text(cwd.to_string()).font(BODY).color(look::dim()).single_line().truncate().shrink());
-    if attention {
-        title = title.child(dot(look::attention(), true));
-    }
+    let title = if attention { title.child(dot(look::attention(), true)) } else { title };
     // Unfocused splits keep their buttons hidden until hovered.
     let k = &s.keybinds;
     let mut tools = row().gap(1.0).ml(8.0);
@@ -198,7 +208,6 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
     let tools = if focused { tools } else { tools.group_opacity(0.0, 1.0) };
 
     let mut header = row().key(format!("head-{id}")).h(40.0).w_full().pl(12.0).pr(8.0).items_center()
-        .opacity(if focused { 1.0 } else { 0.62 })
         .child(title)
         .child(tools);
     if floating {

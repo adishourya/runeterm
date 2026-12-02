@@ -15,9 +15,9 @@ outlive the window and come back after a reboot.
 - **Splits as surfaces.** Every split is a rounded, shadowed Rune surface, with the grid drawn
   into it by its own wgpu pipeline. Splits can be zoomed, minimized to a pill, or floated above
   the others, and a floating split can be pinned so it stays in view on every tab. The focused
-  split stands off the window on a deeper shadow with a faint light of the accent under it,
-  the light flares for a moment when focus moves, and the others dim a little, as Ghostty's
-  `unfocused-split-opacity` and `unfocused-split-fill` say (1 turns the dimming off).
+  split's name sits on a pill of the session's accent, and the split stands off the window on
+  a deeper shadow with a light of the accent under it that flares when focus moves. Ghostty's
+  `unfocused-split-opacity` and `unfocused-split-fill` dim the others, if you want that too.
 - **A command palette.** Alt+P lists every action with its key; type to filter. Settings
   are there too: font size, line height, how far the size may relax to fill a split, font
   weight and width, padding and cursor style each open a list whose values show in the
