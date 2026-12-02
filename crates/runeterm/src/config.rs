@@ -38,6 +38,8 @@ pub struct Config {
     /// `unfocused-split-fill` (the background when unset). 1 turns the dimming off.
     pub unfocused_opacity: f32,
     pub unfocused_fill: Option<Rgb>,
+    /// `split-header-height`: the height of a split's title bar, in points.
+    pub header_height: f32,
     pub copy_on_select: bool,
     pub confirm_close: bool,
     pub notifications: bool,
@@ -122,6 +124,7 @@ impl Default for Config {
             accent: Rgb(0x8a, 0xb4, 0xf8),
             unfocused_opacity: 1.0,
             unfocused_fill: None,
+            header_height: 48.0,
             copy_on_select: false,
             confirm_close: true,
             notifications: true,
@@ -293,6 +296,8 @@ impl Config {
              # unset); 1 turns the dimming off.\n\
              unfocused-split-opacity = {unfocused_opacity}\n\
              {unfocused_fill}\
+             # The height of a split's title bar, in points (28 to 80).\n\
+             split-header-height = {header_height}\n\
              \n\
              # --- Keys ---\n\
              # Selecting with the mouse also copies to the clipboard (middle-click pastes\n\
@@ -359,6 +364,7 @@ impl Config {
             accent = hex(self.accent),
             accents = self.accents.iter().map(|c| hex(*c)).collect::<Vec<_>>().join(", "),
             unfocused_opacity = self.unfocused_opacity,
+            header_height = self.header_height,
             unfocused_fill = match self.unfocused_fill {
                 Some(c) => format!("unfocused-split-fill = {}\n", hex(c)),
                 None => "# unfocused-split-fill = \n".to_string(),
@@ -469,6 +475,7 @@ impl Config {
                 "accent" => self.accent = rgb(v).unwrap_or(self.accent),
                 // Ghostty's range: below 0.15 a split would all but vanish.
                 "unfocused-split-opacity" => self.unfocused_opacity = v.parse::<f32>().map(|o| o.clamp(0.15, 1.0)).unwrap_or(self.unfocused_opacity),
+                "split-header-height" => self.header_height = v.parse::<f32>().map(|h| h.clamp(28.0, 80.0)).unwrap_or(self.header_height),
                 "unfocused-split-fill" => self.unfocused_fill = if v.is_empty() { None } else { rgb(v).or(self.unfocused_fill) },
                 "keybind" => {
                     if let Err(e) = self.keybinds.apply(v) {
@@ -664,6 +671,18 @@ mod tests {
         assert_eq!((back.unfocused_opacity, back.unfocused_fill), (c.unfocused_opacity, c.unfocused_fill));
         c.apply("unfocused-split-fill =\n", Path::new("/"));
         assert_eq!(c.unfocused_fill, None, "empty goes back to the background");
+    }
+
+    #[test]
+    fn reads_the_header_height() {
+        let mut c = Config::default();
+        c.apply("split-header-height = 56\n", Path::new("/"));
+        assert_eq!(c.header_height, 56.0);
+        let mut back = Config::default();
+        back.apply(&c.render(&[]), Path::new("/"));
+        assert_eq!(back.header_height, 56.0);
+        c.apply("split-header-height = 4\n", Path::new("/"));
+        assert_eq!(c.header_height, 28.0, "clamped");
     }
 
     #[test]

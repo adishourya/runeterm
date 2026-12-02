@@ -160,13 +160,23 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
 
     // The focused split's logo and name sit on a pill of the accent, lightened so near-black
     // text reads on it in both modes (with more than one split to tell apart).
+    // The logo sits in a cutout of the card's own colour, so the pill doesn't tint it.
     let alone = tab.root.leaves().len() + tab.floating.len() <= 1;
-    let name = row().gap(7.0).items_center()
-        .child(logo(program, 20.0, attention))
-        .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else if focused && !alone { look::on_accent() } else { look::text() }).single_line());
-    let name = if focused && !alone {
+    let pill = focused && !alone;
+    let hh = s.header_height;
+    let pill_h = (hh - 14.0).clamp(24.0, 40.0);
+    let logo_el = if pill {
+        let cut = pill_h - 8.0;
+        el().size(cut, cut).radius(cut * 0.34).fill(pane_bg(s)).center().child(logo(program, 20.0f32.min(cut - 4.0), attention))
+    } else {
+        logo(program, 20.0, attention)
+    };
+    let name = row().gap(8.0).items_center()
+        .child(logo_el)
+        .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else if pill { look::on_accent() } else { look::text() }).single_line());
+    let name = if pill {
         let fill = mix(look::accent(), Color::WHITE, if look::light() { 0.55 } else { 0.25 });
-        name.key(format!("pill-{id}")).h(28.0).pl(4.0).pr(12.0).radius(14.0).fill(fill)
+        name.key(format!("pill-{id}")).h(pill_h).pl(4.0).pr(13.0).radius(pill_h / 2.0).fill(fill)
             .transition(Transition::scale(0.9).combined(Transition::opacity()))
     } else {
         name.gap(9.0)
@@ -207,7 +217,7 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
     tools = tools.child(tool(format!("close-{id}"), &icons::CLOSE, k.hint("Close", Action::Close), move |s: &mut State| s.request_close(id)));
     let tools = if focused { tools } else { tools.group_opacity(0.0, 1.0) };
 
-    let mut header = row().key(format!("head-{id}")).h(40.0).w_full().pl(12.0).pr(8.0).items_center()
+    let mut header = row().key(format!("head-{id}")).h(hh).w_full().pl(12.0).pr(8.0).items_center()
         .child(title)
         .child(tools);
     if floating {
@@ -254,7 +264,7 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
         let peak = 0.18;
         card = card
             .child(
-                el().key(format!("glow-{id}")).absolute(0.0, 0.0).w_full().h(40.0)
+                el().key(format!("glow-{id}")).absolute(0.0, 0.0).w_full().h(s.header_height)
                     .linear_gradient(
                         std::f32::consts::FRAC_PI_2,
                         [
@@ -1187,7 +1197,8 @@ fn expose_node(s: &State, n: &Node, k: f32) -> El {
 fn expose_pane(s: &State, id: u32, k: f32) -> El {
     let (program, cwd) = s.panes.get(&id).map(|p| (p.program.as_str(), p.cwd.as_str())).unwrap_or(("", ""));
     let chosen = s.expose == Some(id);
-    let header = row().h(40.0).w_full().pl(12.0).pr(8.0).gap(9.0).items_center()
+    // As tall as a split's own, so the thumbnail's grid matches the split's.
+    let header = row().h(s.header_height).w_full().pl(12.0).pr(8.0).gap(9.0).items_center()
         .child(logo(program, 20.0, false))
         .child(text(program.to_string()).font(TITLE).color(look::text()).single_line())
         .child(text(cwd.to_string()).font(BODY).color(look::dim()).single_line().truncate().shrink());

@@ -326,6 +326,8 @@ pub struct State {
     /// background when unset).
     pub unfocused_opacity: f32,
     unfocused_fill: Option<crate::vt::Rgb>,
+    /// `split-header-height`: a split's title bar, in points.
+    pub header_height: f32,
     /// The split focus last moved to, and when (`now`): it lights up for a moment.
     pub focus_pulse: Option<(u32, f64)>,
     /// The focused split as of the last `poll`, to see focus move.
@@ -450,6 +452,7 @@ impl State {
             accent_for: None,
             unfocused_opacity: config.unfocused_opacity,
             unfocused_fill: config.unfocused_fill,
+            header_height: config.header_height,
             focus_pulse: None,
             last_focus: None,
             exported: None,
@@ -1253,6 +1256,7 @@ impl State {
         self.accents = c.accents.clone();
         self.unfocused_opacity = c.unfocused_opacity;
         self.unfocused_fill = c.unfocused_fill;
+        self.header_height = c.header_height;
         self.accent_for = None;
         self.follow_session_accent();
         for p in self.panes.values() {
