@@ -106,6 +106,9 @@ pub struct Pick {
 }
 
 /// `cursor-style`'s values and their names in the palette.
+/// How long the split focus moves to stays lit (it fades in and out around this).
+const PULSE_SECS: f64 = 0.22;
+
 const CURSOR_STYLES: [(&str, &str); 4] = [("bar", "Bar"), ("block", "Block"), ("underline", "Underline"), ("block_hollow", "Hollow block")];
 
 fn cursor_index(c: vt::CursorStyle) -> usize {
@@ -319,6 +322,14 @@ pub struct State {
     pub accents: Vec<crate::vt::Rgb>,
     /// The session `accent` was looked up for.
     accent_for: Option<String>,
+    /// `unfocused-split-opacity` and `-fill`: how unfocused splits dim, and towards what (the
+    /// background when unset).
+    pub unfocused_opacity: f32,
+    unfocused_fill: Option<crate::vt::Rgb>,
+    /// The split focus last moved to, and when (`now`): it lights up for a moment.
+    pub focus_pulse: Option<(u32, f64)>,
+    /// The focused split as of the last `poll`, to see focus move.
+    last_focus: Option<u32>,
     /// What this window last wrote to `~/.rune_state_exports`; cleared when it loses focus, so
     /// coming back rewrites it over whatever another window wrote meanwhile.
     exported: Option<crate::exports::Exports>,
@@ -437,6 +448,10 @@ impl State {
             default_accent: config.accent,
             accents: config.accents.clone(),
             accent_for: None,
+            unfocused_opacity: config.unfocused_opacity,
+            unfocused_fill: config.unfocused_fill,
+            focus_pulse: None,
+            last_focus: None,
             exported: None,
             session: None,
             animal_checked: None,
@@ -821,6 +836,43 @@ impl State {
         t.zoomed = !t.zoomed && t.root.leaves().len() > 1;
     }
 
+    /// The fill unfocused splits dim towards: `unfocused-split-fill`, or the background.
+    pub fn unfocused_fill(&self) -> crate::vt::Rgb {
+        self.unfocused_fill.unwrap_or(self.theme.bg)
+    }
+
+    /// How far split `id` dims towards `unfocused_fill`: none while focused, alone in its tab,
+    /// or full screen.
+    pub fn dim_of(&self, tab: &Tab, id: u32) -> f32 {
+        let alone = tab.root.leaves().len() + tab.floating.len() <= 1;
+        if id == tab.focused || alone || tab.zoomed { 0.0 } else { 1.0 - self.unfocused_opacity }
+    }
+
+    /// Lights up the split focus moved to, from one split to another (not the first one, nor
+    /// a tab switch with its own focus already in place).
+    fn track_focus(&mut self, t: f64) -> bool {
+        let now = self.focused_id();
+        let mut changed = false;
+        if now != self.last_focus {
+            let moved_within = self.last_focus.is_some() && self.tab().is_some_and(|tab| self.last_focus.is_some_and(|f| tab.has(f)));
+            if let (true, Some(id)) = (moved_within, now) {
+                self.focus_pulse = Some((id, t));
+                changed = true;
+            }
+            self.last_focus = now;
+        }
+        if self.focus_pulse.is_some_and(|(_, at)| t - at >= PULSE_SECS || t < at) {
+            self.focus_pulse = None;
+            changed = true;
+        }
+        changed
+    }
+
+    /// Seconds until the focus pulse ends, while one is showing.
+    pub fn pulse_left(&self) -> Option<f64> {
+        self.focus_pulse.map(|(_, at)| (PULSE_SECS - (self.now - at)).max(0.0))
+    }
+
     pub fn needs_attention(&self, id: u32) -> bool {
         self.panes.get(&id).is_some_and(|p| p.attention.load(Ordering::Acquire))
     }
@@ -833,6 +885,7 @@ impl State {
         changed |= self.step_scrolling();
         changed |= self.snap_dividers(t);
         changed |= self.follow_session_accent();
+        changed |= self.track_focus(t);
         self.give_animal();
         self.export();
         let exited: Vec<u32> = self.panes.values().filter(|p| p.exited.load(Ordering::Acquire)).map(|p| p.id).collect();
@@ -1198,6 +1251,8 @@ impl State {
         self.light = c.light;
         self.default_accent = c.accent;
         self.accents = c.accents.clone();
+        self.unfocused_opacity = c.unfocused_opacity;
+        self.unfocused_fill = c.unfocused_fill;
         self.accent_for = None;
         self.follow_session_accent();
         for p in self.panes.values() {

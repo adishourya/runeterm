@@ -12,6 +12,9 @@ struct U {
     fade: vec4<u32>,
     // x: 1 when the frame blends in sRGB (write encoded colors), 0 for linear.
     flags: vec4<u32>,
+    // An unfocused split's dimming (Ghostty's unfocused-split-*): rgb the fill (sRGB), a how
+    // far towards it. 0 for a focused split.
+    dim: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -96,12 +99,14 @@ fn fs(o: Out) -> @location(0) vec4<f32> {
             lin = vec3(0.0);
         }
         let k = ca * clip_alpha(o.p.xy + u.origin.zw, u.clip, u.fade);
+        lin = mix(lin, linear(u.dim.rgb), u.dim.a);
         if (u.flags.x == 1u) {
             lin = encode(clamp(lin, vec3(0.0), vec3(1.0)));
         }
         return vec4(lin * k, k);
     }
     a *= clip_alpha(o.p.xy + u.origin.zw, u.clip, u.fade);
+    rgb = mix(rgb, u.dim.rgb, u.dim.a);
     if (u.flags.x == 0u) {
         rgb = linear(rgb);
     }

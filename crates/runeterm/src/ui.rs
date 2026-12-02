@@ -55,6 +55,9 @@ pub mod look {
         Color::BLACK.alpha(if light() { a * 0.32 } else { a })
     }
     pub fn hairline() -> Color { ink(0.05) }
+    /// Anything drawn on a solid fill of the accent (icons, rings, hover washes): near-black in
+    /// both modes, since white is lost on the light, pastel accents.
+    pub fn on_accent() -> Color { Color { r: 0.043, g: 0.043, b: 0.051, a: 1.0 } }
     /// Raised surfaces: 0 the open sidebar, 1 cards, 2 popovers, 3 tiles and pills.
     pub fn surface(level: u8) -> Color {
         match level {
@@ -79,6 +82,12 @@ const CAPS: TextStyle = TextStyle::new(10.0, 650.0);
 /// The focused split's glow breathes; an attention dot pulses.
 const BREATHE: Cycle = Cycle { period: 7.0, phase: 0.0, stops: &[(0.0, 0.78), (0.5, 1.0), (1.0, 0.78)], still: 0.9, fps: 30.0 };
 const PULSE: Cycle = Cycle { period: 1.4, phase: 0.0, stops: &[(0.0, 1.0), (0.5, 0.35), (1.0, 1.0)], still: 1.0, fps: 30.0 };
+
+/// `a` taken `k` of the way to `b`.
+fn mix(a: Color, b: Color, k: f32) -> Color {
+    let l = |x: f32, y: f32| x + (y - x) * k;
+    Color { r: l(a.r, b.r), g: l(a.g, b.g), b: l(a.b, b.b), a: l(a.a, b.a) }
+}
 
 fn pane_bg(s: &State) -> Color {
     let b = s.theme.bg;
@@ -106,12 +115,12 @@ fn zoomed_button(s: &State, id: u32) -> El {
         .fill(c.alpha(0.9))
         .border(1.0, c)
         .shadow(0.0, 14.0, c.alpha(0.55))
-        .hover(look::ink(0.12)).press(look::ink(0.2)).cursor(Cursor::Pointer)
+        .hover(look::on_accent().alpha(0.12)).press(look::on_accent().alpha(0.2)).cursor(Cursor::Pointer)
         .transition(Transition::scale(0.6).combined(Transition::opacity()))
         .cycle(BREATHE)
         .help(s.keybinds.hint("Exit full screen", Action::Zoom))
         .on_press(move |s: &mut State| s.toggle_zoom(id))
-        .child(icon(&icons::COLLAPSE, 13.0).color(hex("#0b0b0d").unwrap()))
+        .child(icon(&icons::COLLAPSE, 13.0).color(look::on_accent()))
 }
 
 fn tool(key: String, i: &'static Icon, help: String, f: impl Fn(&mut State) + 'static) -> El {
@@ -197,10 +206,13 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
         header = header.cursor(Cursor::Grab).on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| float_drag(s, id, d, tx, false));
     }
 
-    let tint = if attention { look::attention() } else { look::accent() };
+    // Unfocused splits dim towards the fill (Ghostty's unfocused-split-*): the grid in its
+    // shader, the card's own fill (the padding around the grid) here, alike.
+    let dim = s.dim_of(tab, id);
+    let fill = mix(pane_bg(s), rgb_color(s.unfocused_fill()), dim);
     let mut card = col().key(format!("pane-{id}")).matched(format!("pane-{id}"))
         .w_full().h_full().min_w(0.0).min_h(0.0)
-        .radius(look::RADIUS).fill(pane_bg(s)).border(1.0, look::hairline())
+        .radius(look::RADIUS).fill(fill).border(1.0, look::hairline())
         .clip_rounded(look::RADIUS)
         .hover_group()
         .transition(Transition::scale(0.96).combined(Transition::opacity()))
@@ -210,33 +222,44 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
         .on_press(move |s: &mut State| s.focus(id))
         // Taken here so a drag on the header doesn't move the dividers around it.
         .on_drag(|_: &mut State, _: &mut Drag, _: &mut Tx| {});
-    if focused || attention {
-        // A band of the accent across the header strip only (it never reaches the terminal):
-        // full strength across almost all of it, fading out just at the two ends. Steady, so
-        // the focused split reads at a glance.
+    // Depth says which split is focused: it stands off the window on a deep shadow with a
+    // faint light of the accent under it, while the others rest close. Every card has the
+    // same three shadows, so focus moving springs the depth from one card to the other, and
+    // the light flares for a moment where focus lands. (A floating split's frame casts its own.)
+    if !floating {
+        let pulse = s.focus_pulse.is_some_and(|(p, _)| p == id);
+        let glow = match (focused, pulse) {
+            (_, true) => 0.34,
+            (true, _) => if look::light() { 0.14 } else { 0.10 },
+            _ => 0.0,
+        };
         card = card
-            .shadow(1.0, 3.0, look::shade(0.45))
-            .shadow(14.0, 44.0, look::shade(0.55))
+            .shadow(1.0, 3.0, look::shade(if focused { 0.45 } else { 0.25 }))
+            .shadow(14.0, 44.0, look::shade(if focused { 0.55 } else { 0.0 }))
+            .shadow(0.0, 28.0, look::accent().alpha(glow));
+    }
+    if attention {
+        // A band of orange across the header strip only (it never reaches the terminal),
+        // fading out at the two ends, with a breathing hairline along the top edge.
+        let tint = look::attention();
+        let peak = 0.18;
+        card = card
             .child(
                 el().key(format!("glow-{id}")).absolute(0.0, 0.0).w_full().h(40.0)
                     .linear_gradient(
                         std::f32::consts::FRAC_PI_2,
-                        {
-                            let peak = if focused { 0.34 } else { 0.18 };
-                            [
-                                (0.0, tint.alpha(peak * 0.15)),
-                                (0.06, tint.alpha(peak * 0.75)),
-                                (0.16, tint.alpha(peak)),
-                                (0.84, tint.alpha(peak)),
-                                (0.94, tint.alpha(peak * 0.75)),
-                                (1.0, tint.alpha(peak * 0.15)),
-                            ]
-                        },
+                        [
+                            (0.0, tint.alpha(peak * 0.15)),
+                            (0.06, tint.alpha(peak * 0.75)),
+                            (0.16, tint.alpha(peak)),
+                            (0.84, tint.alpha(peak)),
+                            (0.94, tint.alpha(peak * 0.75)),
+                            (1.0, tint.alpha(peak * 0.15)),
+                        ],
                     )
                     .transition(Transition::opacity()),
             )
             .child(
-                // A hairline of the same light along the top edge.
                 el().key(format!("rim-{id}")).absolute(0.0, 0.0).w_full().h(1.0)
                     .linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, tint.alpha(0.1)), (0.12, tint.alpha(0.85)), (0.88, tint.alpha(0.85)), (1.0, tint.alpha(0.1))])
                     .cycle(BREATHE)
@@ -244,7 +267,7 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
             );
     }
     // The grid takes the mouse: selection, links, and mouse reports for programs that ask.
-    let grid = effect(id).key(format!("grid-{id}")).w_full().grow(1.0).min_h(0.0)
+    let grid = effect(id).key(format!("grid-{id}")).effect_data([0.0, 0.0, dim, 0.0]).w_full().grow(1.0).min_h(0.0)
         .cursor(Cursor::Text)
         .pointer_buttons([PointerButton::Middle])
         .on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| {
@@ -704,9 +727,9 @@ fn appearance(s: &State) -> El {
             swatches = swatches.child(
                 el().key(format!("accent-{}", crate::config::hex_of(col))).size(20.0, 20.0).radius(10.0).center()
                     .fill(color)
-                    .border(2.0, if on { look::text() } else { Color::TRANSPARENT })
+                    .border(2.0, if on { look::on_accent() } else { Color::TRANSPARENT })
                     .shadow(0.0, if on { 12.0 } else { 0.0 }, color.alpha(0.6))
-                    .hover(look::ink(0.15)).cursor(Cursor::Pointer)
+                    .hover(look::on_accent().alpha(0.15)).cursor(Cursor::Pointer)
                     .help(crate::config::hex_of(col))
                     .on_press(move |s: &mut State| s.set_accent(col)),
             );
@@ -1240,7 +1263,9 @@ pub fn spec() -> AppSpec<State> {
             let changed = s.poll(t);
             // The clock and battery change on their own: look again every few seconds. A pane
             // scrolling smoothly wants every frame.
-            let next = if s.scrolling() { 1.0 / 120.0 } else if s.snap_pending() { 0.1 } else { 5.0 };
+            let next: f64 = if s.scrolling() { 1.0 / 120.0 } else if s.snap_pending() { 0.1 } else { 5.0 };
+            // The focus pulse goes out on time.
+            let next = s.pulse_left().map_or(next, |left| next.min(left + 0.005));
             tx.wake_after(std::time::Duration::from_secs_f64(next));
             changed
         }),

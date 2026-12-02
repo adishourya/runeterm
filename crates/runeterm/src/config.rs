@@ -34,6 +34,10 @@ pub struct Config {
     pub accent: Rgb,
     /// `accent-colors`: the swatches the sidebar offers.
     pub accents: Vec<Rgb>,
+    /// `unfocused-split-opacity`, as in Ghostty: how much of an unfocused split shows through
+    /// `unfocused-split-fill` (the background when unset). 1 turns the dimming off.
+    pub unfocused_opacity: f32,
+    pub unfocused_fill: Option<Rgb>,
     pub copy_on_select: bool,
     pub confirm_close: bool,
     pub notifications: bool,
@@ -116,6 +120,8 @@ impl Default for Config {
                 cursor_style: CursorStyle::Bar,
             },
             accent: Rgb(0x8a, 0xb4, 0xf8),
+            unfocused_opacity: 0.88,
+            unfocused_fill: None,
             copy_on_select: false,
             confirm_close: true,
             notifications: true,
@@ -283,6 +289,10 @@ impl Config {
              accent = {accent}\n\
              # The swatches the sidebar offers.\n\
              accent-colors = {accents}\n\
+             # How much of an unfocused split shows through the fill (the background when\n\
+             # unset); 1 turns the dimming off.\n\
+             unfocused-split-opacity = {unfocused_opacity}\n\
+             {unfocused_fill}\
              \n\
              # --- Keys ---\n\
              # Selecting with the mouse also copies to the clipboard (middle-click pastes\n\
@@ -348,6 +358,11 @@ impl Config {
             notifications = self.notifications,
             accent = hex(self.accent),
             accents = self.accents.iter().map(|c| hex(*c)).collect::<Vec<_>>().join(", "),
+            unfocused_opacity = self.unfocused_opacity,
+            unfocused_fill = match self.unfocused_fill {
+                Some(c) => format!("unfocused-split-fill = {}\n", hex(c)),
+                None => "# unfocused-split-fill = \n".to_string(),
+            },
             theme = if self.light { "light" } else { "dark" },
             sidebar = if self.sidebar.pinned { "pinned" } else { "hover" },
         )
@@ -452,6 +467,9 @@ impl Config {
                 "confirm-close" | "confirm-close-surface" => self.confirm_close = v != "false",
                 "notifications" | "desktop-notifications" => self.notifications = v != "false",
                 "accent" => self.accent = rgb(v).unwrap_or(self.accent),
+                // Ghostty's range: below 0.15 a split would all but vanish.
+                "unfocused-split-opacity" => self.unfocused_opacity = v.parse::<f32>().map(|o| o.clamp(0.15, 1.0)).unwrap_or(self.unfocused_opacity),
+                "unfocused-split-fill" => self.unfocused_fill = if v.is_empty() { None } else { rgb(v).or(self.unfocused_fill) },
                 "keybind" => {
                     if let Err(e) = self.keybinds.apply(v) {
                         eprintln!("runeterm: keybind = {v}: {e}");
@@ -633,6 +651,19 @@ mod tests {
         assert_eq!(c.colors().ansi[1], Rgb(0xaa, 0, 0));
         c.apply("theme = dark\n", Path::new("/"));
         assert_eq!(c.colors().bg, c.theme.bg);
+    }
+
+    #[test]
+    fn reads_unfocused_split_dimming() {
+        let mut c = Config::default();
+        c.apply("unfocused-split-opacity = 0.05\nunfocused-split-fill = #102030\n", Path::new("/"));
+        assert_eq!(c.unfocused_opacity, 0.15, "clamped as Ghostty does");
+        assert_eq!(c.unfocused_fill, Some(Rgb(0x10, 0x20, 0x30)));
+        let mut back = Config::default();
+        back.apply(&c.render(&[]), Path::new("/"));
+        assert_eq!((back.unfocused_opacity, back.unfocused_fill), (c.unfocused_opacity, c.unfocused_fill));
+        c.apply("unfocused-split-fill =\n", Path::new("/"));
+        assert_eq!(c.unfocused_fill, None, "empty goes back to the background");
     }
 
     #[test]

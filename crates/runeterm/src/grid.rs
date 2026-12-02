@@ -685,6 +685,8 @@ struct Uniforms {
     clip: [f32; 4],
     fade: [u32; 4],
     flags: [u32; 4],
+    /// An unfocused split's dimming: the fill, and how far towards it (`effect_data[2]`).
+    dim: [f32; 4],
 }
 
 fn rgba(c: Rgb, a: f32) -> [f32; 4] {
@@ -1773,6 +1775,7 @@ impl GridRenderer {
             clip: [-1e6, -1e6, 1e6, 1e6],
             fade: [0; 4],
             flags: [0, 1, 0, 0],
+            dim: [0.0; 4],
         };
         queue.write_buffer(&p.off_u, 0, bytemuck::bytes_of(&u));
         {
@@ -1918,6 +1921,7 @@ impl Compositor<State> for GridRenderer {
                 clip: site.instance.clip,
                 fade: site.instance.fade,
                 flags: [site.srgb_blend as u32, 0, 0, 0],
+                dim: if preview.is_some() { [0.0; 4] } else { rgba(state.unfocused_fill(), site.data[2].clamp(0.0, 1.0)) },
             };
             queue.write_buffer(&p.slot_u, 0, bytemuck::bytes_of(&u));
             pass.set_pipeline(gpu.pipelines.get(&site.format).unwrap());
