@@ -1434,7 +1434,7 @@ fn showcase(s: &mut State, float: bool) {
         }
     };
     run(s, editor, "hx crates/runeterm/src/keys.rs:96");
-    run(s, git, "git --no-pager log --graph --format='%C(yellow)%h%C(reset) %<(52,trunc)%s' --color -n 40");
+    run(s, git, "git --no-pager log --graph --first-parent --format='%C(yellow)%h%C(reset) %<(52,trunc)%s' --color -n 40");
     run(s, tests, "cargo test --release -p runeterm 2>&1 | grep -E '^test |test result' | sed -E 's/^test ([a-z_]+::)+/test /' | tail -n 40");
     run(s, log, "git --no-pager log --color --format='%C(yellow)%h%C(reset) %s%n' --stat=60 -n 1 HEAD~1");
     std::thread::sleep(std::time::Duration::from_millis(6000));
