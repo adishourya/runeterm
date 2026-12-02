@@ -71,6 +71,10 @@ pub mod look {
     pub const GAP: f32 = 8.0;
 }
 
+/// The focused split's name pill: a soft rectangle, not a capsule. The logo's cutout in it
+/// follows the same curve, 4 points in.
+const PILL_RADIUS: f32 = 9.0;
+
 /// Splits resize on this: quick, so text never sits scaled for long.
 const FAST: Spring = Spring::new(0.1, 0.0);
 
@@ -167,7 +171,7 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
     let pill_h = (hh - 14.0).clamp(24.0, 40.0);
     let logo_el = if pill {
         let cut = pill_h - 8.0;
-        el().size(cut, cut).radius(cut * 0.34).fill(pane_bg(s)).center().child(logo(program, 20.0f32.min(cut - 4.0), attention))
+        el().size(cut, cut).radius((PILL_RADIUS - 4.0).max(3.0)).fill(pane_bg(s)).center().child(logo(program, 20.0f32.min(cut - 4.0), attention))
     } else {
         logo(program, 20.0, attention)
     };
@@ -176,7 +180,7 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
         .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else if pill { look::on_accent() } else { look::text() }).single_line());
     let name = if pill {
         let fill = mix(look::accent(), Color::WHITE, if look::light() { 0.55 } else { 0.25 });
-        name.key(format!("pill-{id}")).h(pill_h).pl(4.0).pr(13.0).radius(pill_h / 2.0).fill(fill)
+        name.key(format!("pill-{id}")).h(pill_h).pl(4.0).pr(13.0).radius(PILL_RADIUS).fill(fill)
             .transition(Transition::scale(0.9).combined(Transition::opacity()))
     } else {
         name.gap(9.0)

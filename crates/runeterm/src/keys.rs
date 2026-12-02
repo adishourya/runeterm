@@ -82,6 +82,8 @@ pub enum Setting {
     Fit,
     Padding,
     CursorStyle,
+    /// `split-header-height`: a split's title bar.
+    HeaderHeight,
 }
 
 impl Setting {
@@ -106,6 +108,7 @@ impl Setting {
             Setting::Fit => "fit",
             Setting::Padding => "padding",
             Setting::CursorStyle => "cursor-style",
+            Setting::HeaderHeight => "header-height",
         }
     }
 }
@@ -173,6 +176,7 @@ const TABLE: &[(Action, &str, &str)] = &[
     (Action::Pick(Setting::Width), "font-width", "Font width (condensed, expanded)…"),
     (Action::Pick(Setting::Padding), "padding", "Padding around the text…"),
     (Action::Pick(Setting::CursorStyle), "cursor-style", "Cursor style…"),
+    (Action::Pick(Setting::HeaderHeight), "split-header-height", "Title bar height…"),
     (Action::ToggleCopyOnSelect, "toggle-copy-on-select", "Copy on select on or off"),
     (Action::ToggleConfirmClose, "toggle-confirm-close", "Confirm closing busy splits on or off"),
     (Action::ToggleNotifications, "toggle-notifications", "Desktop notifications on or off"),

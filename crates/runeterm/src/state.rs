@@ -150,6 +150,7 @@ impl Pick {
             Setting::Fit => "How far the size may relax so lines fill a split…",
             Setting::Padding => "Space around the text, in points (or type one)…",
             Setting::CursorStyle => "Cursor style…",
+            Setting::HeaderHeight => "Title bar height, in points (or type one)…",
         }
     }
 
@@ -166,6 +167,7 @@ impl Pick {
             Setting::Fit => vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 15.0],
             Setting::Padding => vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 20.0, 24.0, 32.0],
             Setting::CursorStyle => (0..CURSOR_STYLES.len()).map(|i| i as f32).collect(),
+            Setting::HeaderHeight => vec![28.0, 32.0, 36.0, 40.0, 44.0, 48.0, 52.0, 56.0, 60.0, 64.0, 72.0, 80.0],
         };
         let mut vs: Vec<f32> = usual.into_iter().filter(|v| (lo..=hi).contains(v)).collect();
         if self.setting.axis().is_some() {
@@ -181,6 +183,7 @@ impl Pick {
             Setting::FontSize => Some(13.0),
             Setting::Padding => Some(10.0),
             Setting::CursorStyle => Some(0.0),
+            Setting::HeaderHeight => Some(48.0),
             _ => self.range.map(|r| r.1),
         }
     }
@@ -190,7 +193,7 @@ impl Pick {
 fn value_title(setting: Setting, v: f32) -> String {
     match setting {
         Setting::Weight | Setting::BoldWeight | Setting::Width => format!("{} · {v}", axis_name(setting, v)),
-        Setting::FontSize | Setting::Padding => format!("{v} pt"),
+        Setting::FontSize | Setting::Padding | Setting::HeaderHeight => format!("{v} pt"),
         Setting::LinePercent => format!("{v}% taller than the font's own"),
         Setting::LinePixels => format!("{v} px"),
         Setting::Fit if v == 0.0 => "Off: the exact size".into(),
@@ -211,6 +214,7 @@ fn apply_setting(c: &mut Config, setting: Setting, v: f32) {
         Setting::LinePixels => (f.cell_height, f.cell_height_px) = (0.0, v),
         Setting::Fit => f.fit = v / 100.0,
         Setting::Padding => f.padding = v,
+        Setting::HeaderHeight => c.header_height = v,
         Setting::CursorStyle => {
             c.cursor_style = match v as usize {
                 1 => vt::CursorStyle::Block,
@@ -239,6 +243,7 @@ fn save_setting(setting: Setting, v: f32) -> std::io::Result<()> {
         Setting::Fit => crate::config::set("font-size-fit", &format!("{v}%")),
         Setting::Padding => crate::config::set("padding", &v.to_string()),
         Setting::CursorStyle => crate::config::set("cursor-style", CURSOR_STYLES.get(v as usize).map_or("bar", |c| c.0)),
+        Setting::HeaderHeight => crate::config::set("split-header-height", &v.to_string()),
     }
 }
 
@@ -1478,6 +1483,7 @@ impl State {
             Setting::Fit => (setting, Some((0.0, 0.0, 15.0)), f.fit * 100.0),
             Setting::Padding => (setting, Some((0.0, 10.0, 100.0)), f.padding),
             Setting::CursorStyle => (setting, Some((0.0, 0.0, 3.0)), cursor_index(c.cursor_style) as f32),
+            Setting::HeaderHeight => (setting, Some((28.0, 48.0, 80.0)), c.header_height),
         };
         if setting == Setting::FontSize && self.font_delta != 0.0 {
             self.font_delta = 0.0;
