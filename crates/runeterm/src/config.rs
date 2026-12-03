@@ -40,11 +40,40 @@ pub struct Config {
     pub unfocused_fill: Option<Rgb>,
     /// `split-header-height`: the height of a split's title bar, in points.
     pub header_height: f32,
+    pub header_colors: HeaderColors,
     pub copy_on_select: bool,
     pub confirm_close: bool,
     pub notifications: bool,
     /// `keybind = CHORD=ACTION`: the keys, the defaults changed by the config's lines.
     pub keybinds: crate::keys::Keybinds,
+}
+
+/// `split-header-background`, `split-header-foreground` and their `light-` twins: a split's
+/// title bar's colour and its text's, in dark and light mode. None keeps the default: the
+/// card's own colour and the UI's text.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeaderColors {
+    pub background: Option<Rgb>,
+    pub foreground: Option<Rgb>,
+    pub light_background: Option<Rgb>,
+    pub light_foreground: Option<Rgb>,
+}
+
+impl HeaderColors {
+    /// The keys, each with its colour.
+    fn keys(&self) -> [(&'static str, Option<Rgb>); 4] {
+        [
+            ("split-header-background", self.background),
+            ("split-header-foreground", self.foreground),
+            ("light-split-header-background", self.light_background),
+            ("light-split-header-foreground", self.light_foreground),
+        ]
+    }
+
+    /// (background, foreground) for light or dark mode.
+    pub fn pick(&self, light: bool) -> (Option<Rgb>, Option<Rgb>) {
+        if light { (self.light_background, self.light_foreground) } else { (self.background, self.foreground) }
+    }
 }
 
 /// The sidebar's settings.
@@ -125,6 +154,7 @@ impl Default for Config {
             unfocused_opacity: 1.0,
             unfocused_fill: None,
             header_height: 48.0,
+            header_colors: HeaderColors::default(),
             copy_on_select: false,
             confirm_close: true,
             notifications: true,
@@ -298,6 +328,9 @@ impl Config {
              {unfocused_fill}\
              # The height of a split's title bar, in points (28 to 80).\n\
              split-header-height = {header_height}\n\
+             # The title bar's colour and its text's, in dark and light mode; unset, the\n\
+             # split's own colour and the UI's text.\n\
+             {header_colors}\
              \n\
              # --- Keys ---\n\
              # Selecting with the mouse also copies to the clipboard (middle-click pastes\n\
@@ -365,6 +398,12 @@ impl Config {
             accents = self.accents.iter().map(|c| hex(*c)).collect::<Vec<_>>().join(", "),
             unfocused_opacity = self.unfocused_opacity,
             header_height = self.header_height,
+            header_colors = self.header_colors.keys().iter()
+                .map(|(k, c)| match c {
+                    Some(c) => format!("{k} = {}\n", hex(*c)),
+                    None => format!("# {k} = \n"),
+                })
+                .collect::<String>(),
             unfocused_fill = match self.unfocused_fill {
                 Some(c) => format!("unfocused-split-fill = {}\n", hex(c)),
                 None => "# unfocused-split-fill = \n".to_string(),
@@ -475,6 +514,11 @@ impl Config {
                 "accent" => self.accent = rgb(v).unwrap_or(self.accent),
                 // Ghostty's range: below 0.15 a split would all but vanish.
                 "unfocused-split-opacity" => self.unfocused_opacity = v.parse::<f32>().map(|o| o.clamp(0.15, 1.0)).unwrap_or(self.unfocused_opacity),
+                // Empty clears it (back to the default look).
+                "split-header-background" => self.header_colors.background = if v.is_empty() { None } else { rgb(v).or(self.header_colors.background) },
+                "split-header-foreground" => self.header_colors.foreground = if v.is_empty() { None } else { rgb(v).or(self.header_colors.foreground) },
+                "light-split-header-background" => self.header_colors.light_background = if v.is_empty() { None } else { rgb(v).or(self.header_colors.light_background) },
+                "light-split-header-foreground" => self.header_colors.light_foreground = if v.is_empty() { None } else { rgb(v).or(self.header_colors.light_foreground) },
                 "split-header-height" => self.header_height = v.parse::<f32>().map(|h| h.clamp(28.0, 80.0)).unwrap_or(self.header_height),
                 "unfocused-split-fill" => self.unfocused_fill = if v.is_empty() { None } else { rgb(v).or(self.unfocused_fill) },
                 "keybind" => {
@@ -683,6 +727,19 @@ mod tests {
         assert_eq!(back.header_height, 56.0);
         c.apply("split-header-height = 4\n", Path::new("/"));
         assert_eq!(c.header_height, 28.0, "clamped");
+    }
+
+    #[test]
+    fn reads_the_header_colours() {
+        let mut c = Config::default();
+        c.apply("split-header-background = #1a1b26\nsplit-header-foreground = #c0caf5\nlight-split-header-background = #e1e2e7\n", Path::new("/"));
+        assert_eq!(c.header_colors.pick(false), (Some(Rgb(0x1a, 0x1b, 0x26)), Some(Rgb(0xc0, 0xca, 0xf5))));
+        assert_eq!(c.header_colors.pick(true), (Some(Rgb(0xe1, 0xe2, 0xe7)), None));
+        let mut back = Config::default();
+        back.apply(&c.render(&[]), Path::new("/"));
+        assert_eq!(back.header_colors, c.header_colors, "a written config keeps them");
+        c.apply("split-header-background =\n", Path::new("/"));
+        assert_eq!(c.header_colors.background, None, "empty goes back to the default");
     }
 
     #[test]

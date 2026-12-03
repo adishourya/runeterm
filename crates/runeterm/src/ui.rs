@@ -23,7 +23,19 @@ pub mod look {
     thread_local! {
         static LIGHT: Cell<bool> = const { Cell::new(false) };
         static ACCENT: Cell<Color> = const { Cell::new(Color { r: 0.54, g: 0.71, b: 0.97, a: 1.0 }) };
+        static HEAD: Cell<(Option<Color>, Option<Color>)> = const { Cell::new((None, None)) };
     }
+
+    /// Set at the start of every view: the title bars' own colours (`split-header-*`), if any.
+    pub fn set_head(background: Option<Color>, foreground: Option<Color>) {
+        HEAD.with(|h| h.set((background, foreground)));
+    }
+
+    /// A title bar's colour, when the config gives one.
+    pub fn head_bg() -> Option<Color> { HEAD.with(|h| h.get().0) }
+    /// A title bar's text, and its quieter text (the directory, the buttons).
+    pub fn head_text() -> Color { HEAD.with(|h| h.get().1).unwrap_or_else(text) }
+    pub fn head_dim() -> Color { HEAD.with(|h| h.get().1).map_or_else(dim, |c| c.alpha(0.62)) }
 
     /// Set at the start of every view: light or dark, and the accent.
     pub fn set(light: bool, accent: Color) {
@@ -71,9 +83,23 @@ pub mod look {
     pub const GAP: f32 = 8.0;
 }
 
-/// The focused split's name pill: a soft rectangle, not a capsule. The logo's cutout in it
-/// follows the same curve, 4 points in.
-const PILL_RADIUS: f32 = 9.0;
+/// The session's animal, bare.
+fn animal_face(s: &State, size: f32) -> El {
+    match &s.session {
+        Some(sess) if !sess.animal.is_empty() => text(sess.animal.clone()).font(TextStyle::new(size, 400.0)),
+        _ => icon(&icons::TERMINAL, size * 0.85).color(look::accent()),
+    }
+}
+
+/// The session's animal on a small tile, as the sidebar's badge, without its glow.
+fn animal_tile(s: &State, size: f32) -> El {
+    let c = look::accent();
+    el().size(size, size).radius(size * 0.3).center()
+        .fill(look::surface(3))
+        .radial_gradient([0.5, 0.0], [size * 1.1, size * 1.1], [(0.0, c.alpha(0.30)), (0.65, c.alpha(0.08)), (1.0, c.alpha(0.03))])
+        .border(1.0, c.alpha(0.30))
+        .child(animal_face(s, size * 0.6))
+}
 
 /// Splits resize on this: quick, so text never sits scaled for long.
 const FAST: Spring = Spring::new(0.1, 0.0);
@@ -133,7 +159,7 @@ fn tool(key: String, i: &'static Icon, help: String, f: impl Fn(&mut State) + 's
         .cursor(Cursor::Pointer)
         .help(help)
         .on_press(f)
-        .child(icon(i, 15.0).color(look::dim()))
+        .child(icon(i, 15.0).color(look::head_dim()))
 }
 
 /// A floating split's pin: lit in the accent while it's pinned across tabs.
@@ -162,32 +188,20 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
     let floating = tab.is_floating(id);
     let only = tab.root.leaves().len() == 1;
 
-    // The focused split's logo and name sit on a pill of the accent, lightened so near-black
-    // text reads on it in both modes (with more than one split to tell apart).
-    // The logo sits in a cutout of the card's own colour, so the pill doesn't tint it.
+    // The focused split carries the session's animal before its logo, as the sidebar's badge
+    // does (when there's more than one split to tell apart).
     let alone = tab.root.leaves().len() + tab.floating.len() <= 1;
-    let pill = focused && !alone;
-    let hh = s.header_height;
-    let pill_h = (hh - 14.0).clamp(24.0, 40.0);
-    let logo_el = if pill {
-        let cut = pill_h - 8.0;
-        el().size(cut, cut).radius((PILL_RADIUS - 4.0).max(3.0)).fill(pane_bg(s)).center().child(logo(program, 20.0f32.min(cut - 4.0), attention))
-    } else {
-        logo(program, 20.0, attention)
-    };
-    let name = row().gap(8.0).items_center()
-        .child(logo_el)
-        .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else if pill { look::on_accent() } else { look::text() }).single_line());
-    let name = if pill {
-        let fill = mix(look::accent(), Color::WHITE, if look::light() { 0.55 } else { 0.25 });
-        name.key(format!("pill-{id}")).h(pill_h).pl(4.0).pr(13.0).radius(PILL_RADIUS).fill(fill)
-            .transition(Transition::scale(0.9).combined(Transition::opacity()))
-    } else {
-        name.gap(9.0)
-    };
+    let mut name = row().gap(9.0).items_center();
+    if focused && !alone {
+        name = name.child(animal_tile(s, (s.header_height - 22.0).clamp(20.0, 34.0)).key(format!("animal-{id}"))
+            .transition(Transition::scale(0.7).combined(Transition::opacity())));
+    }
+    let name = name
+        .child(logo(program, 20.0, attention))
+        .child(text(program.to_string()).font(TITLE).color(if attention { look::attention() } else { look::head_text() }).single_line());
     let title = row().gap(9.0).items_center().grow(1.0).min_w(0.0)
         .child(name)
-        .child(text(cwd.to_string()).font(BODY).color(look::dim()).single_line().truncate().shrink());
+        .child(text(cwd.to_string()).font(BODY).color(look::head_dim()).single_line().truncate().shrink());
     let title = if attention { title.child(dot(look::attention(), true)) } else { title };
     // Unfocused splits keep their buttons hidden until hovered.
     let k = &s.keybinds;
@@ -221,9 +235,12 @@ fn pane(s: &State, tab: &Tab, id: u32) -> El {
     tools = tools.child(tool(format!("close-{id}"), &icons::CLOSE, k.hint("Close", Action::Close), move |s: &mut State| s.request_close(id)));
     let tools = if focused { tools } else { tools.group_opacity(0.0, 1.0) };
 
-    let mut header = row().key(format!("head-{id}")).h(hh).w_full().pl(12.0).pr(8.0).items_center()
+    let mut header = row().key(format!("head-{id}")).h(s.header_height).w_full().pl(12.0).pr(8.0).items_center()
         .child(title)
         .child(tools);
+    if let Some(bg) = look::head_bg() {
+        header = header.fill(bg);
+    }
     if floating {
         // A floating split moves by its header.
         header = header.cursor(Cursor::Grab).on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| float_drag(s, id, d, tx, false));
@@ -1057,6 +1074,8 @@ fn pill(s: &State, m: &crate::state::Minimized) -> El {
 pub fn view(s: &State, _: &mut Cx<State>) -> El {
     let a = s.accent;
     look::set(s.light, hex(&format!("#{:02x}{:02x}{:02x}", a.0, a.1, a.2)).unwrap());
+    let (head_bg, head_fg) = s.header_colors.pick(s.light);
+    look::set_head(head_bg.map(rgb_color), head_fg.map(rgb_color));
     let main = match s.tab() {
         Some(tab) if tab.zoomed => pane(s, tab, tab.focused),
         Some(tab) => node(s, tab, &tab.root, vec![]),
@@ -1204,8 +1223,12 @@ fn expose_pane(s: &State, id: u32, k: f32) -> El {
     // As tall as a split's own, so the thumbnail's grid matches the split's.
     let header = row().h(s.header_height).w_full().pl(12.0).pr(8.0).gap(9.0).items_center()
         .child(logo(program, 20.0, false))
-        .child(text(program.to_string()).font(TITLE).color(look::text()).single_line())
-        .child(text(cwd.to_string()).font(BODY).color(look::dim()).single_line().truncate().shrink());
+        .child(text(program.to_string()).font(TITLE).color(look::head_text()).single_line())
+        .child(text(cwd.to_string()).font(BODY).color(look::head_dim()).single_line().truncate().shrink());
+    let header = match look::head_bg() {
+        Some(bg) => header.fill(bg),
+        None => header,
+    };
     let grid = effect(id).key(format!("x-grid-{id}")).effect_data([1.0, k, 0.0, 0.0]).w_full().grow(1.0).min_h(0.0);
     let ring = if chosen { look::accent() } else { look::hairline() };
     col().key(format!("x-pane-{id}")).w_full().h_full().min_w(0.0).min_h(0.0)
