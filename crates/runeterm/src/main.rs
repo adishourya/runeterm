@@ -48,5 +48,7 @@ fn main() {
     eprintln!("runeterm: libghostty-vt {}, font {} {}pt", vt::version(), config.font.family, config.font.size);
     // Wayland app_id / X11 WM_CLASS: matches runeterm.desktop, and compositor window rules.
     rune::set_app_id("runeterm");
-    rune::run_with(ui::spec(), grid::GridRenderer::new(&config));
+    // `window-decoration = false`: no title bar or border from the desktop.
+    let window = rune::WindowOptions { borderless: !config.window_decoration, ..Default::default() };
+    rune::App::new(ui::spec()).compositor(grid::GridRenderer::new(&config)).window_options(window).run();
 }

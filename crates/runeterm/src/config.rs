@@ -44,6 +44,9 @@ pub struct Config {
     pub copy_on_select: bool,
     pub confirm_close: bool,
     pub notifications: bool,
+    /// `window-decoration`: the desktop's title bar and border around the window; `false` or
+    /// `none` opens it frameless (move and resize it with the desktop's keys).
+    pub window_decoration: bool,
     /// `keybind = CHORD=ACTION`: the keys, the defaults changed by the config's lines.
     pub keybinds: crate::keys::Keybinds,
 }
@@ -158,6 +161,7 @@ impl Default for Config {
             copy_on_select: false,
             confirm_close: true,
             notifications: true,
+            window_decoration: true,
             keybinds: crate::keys::Keybinds::default(),
             accents: ["#8ab4f8", "#a78bfa", "#ff7ab6", "#ff9f5a", "#ffd166", "#7ee081", "#4fd1c5"].map(|h| rgb(h).unwrap()).to_vec(),
         }
@@ -332,6 +336,10 @@ impl Config {
              # split's own colour and the UI's text.\n\
              {header_colors}\
              \n\
+             # The desktop's title bar and border around the window. false (or none): no\n\
+             # frame; move and resize the window with the desktop's keys (Super+drag on GNOME).\n\
+             window-decoration = {window_decoration}\n\
+             \n\
              # --- Keys ---\n\
              # Selecting with the mouse also copies to the clipboard (middle-click pastes\n\
              # the selection either way).\n\
@@ -394,6 +402,7 @@ impl Config {
             copy_on_select = self.copy_on_select,
             confirm_close = self.confirm_close,
             notifications = self.notifications,
+            window_decoration = self.window_decoration,
             accent = hex(self.accent),
             accents = self.accents.iter().map(|c| hex(*c)).collect::<Vec<_>>().join(", "),
             unfocused_opacity = self.unfocused_opacity,
@@ -511,6 +520,7 @@ impl Config {
                 "copy-on-select" => self.copy_on_select = matches!(v, "true" | "clipboard"),
                 "confirm-close" | "confirm-close-surface" => self.confirm_close = v != "false",
                 "notifications" | "desktop-notifications" => self.notifications = v != "false",
+                "window-decoration" => self.window_decoration = !matches!(v, "false" | "none"),
                 "accent" => self.accent = rgb(v).unwrap_or(self.accent),
                 // Ghostty's range: below 0.15 a split would all but vanish.
                 "unfocused-split-opacity" => self.unfocused_opacity = v.parse::<f32>().map(|o| o.clamp(0.15, 1.0)).unwrap_or(self.unfocused_opacity),
